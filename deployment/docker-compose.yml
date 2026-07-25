@@ -1,0 +1,117 @@
+# Midan Platform - Docker Compose
+# Complete stack: PostgreSQL + FastAPI + Next.js + Nginx
+
+version: '3.8'
+
+services:
+  # ============ PostgreSQL Database ============
+  postgres:
+    image: postgres:16-alpine
+    container_name: midan-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-midan}
+      POSTGRES_USER: ${DB_USER:-midan_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-midan_password_2026}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend-python/migrations/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - midan-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-midan_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============ Redis (for caching & sessions) ============
+  redis:
+    image: redis:7-alpine
+    container_name: midan-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - midan-network
+    volumes:
+      - redis_data:/data
+
+  # ============ FastAPI Backend ============
+  backend:
+    build:
+      context: ./backend-python
+      dockerfile: Dockerfile
+    container_name: midan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${DB_USER:-midan_user}:${DB_PASSWORD:-midan_password_2026}@postgres:5432/${DB_NAME:-midan}
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-midan-secret-key-change-in-production-2026}
+      DEBUG: ${DEBUG:-false}
+      UPLOAD_DIR: /var/www/midan/uploads
+    volumes:
+      - uploads_data:/var/www/midan/uploads
+      - ./backend-python:/app
+    ports:
+      - "8000:8000"
+    networks:
+      - midan-network
+    command: >
+      sh -c "
+        python seed.py &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+      "
+
+  # ============ Next.js Website ============
+  website:
+    build:
+      context: ./website
+      dockerfile: Dockerfile
+    container_name: midan-website
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:8000
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    networks:
+      - midan-network
+
+  # ============ Nginx Reverse Proxy ============
+  nginx:
+    image: nginx:alpine
+    container_name: midan-nginx
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - website
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deployment/nginx/midan.conf:/etc/nginx/conf.d/default.conf
+      - uploads_data:/var/www/uploads:ro
+      - ./deployment/nginx/ssl:/etc/nginx/ssl:ro
+    networks:
+      - midan-network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  uploads_data:
+    driver: local
+
+networks:
+  midan-network:
+    driver: bridge

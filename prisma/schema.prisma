@@ -1,0 +1,394 @@
+// Midan Database Schema
+// Iraqi Economic & Professional Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ USERS ============
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  password        String?
+  firstName       String
+  lastName        String
+  avatarUrl       String?
+  coverUrl        String?
+  bio             String?
+  title           String?
+  company         String?
+  location        String?
+  city            String?
+  website         String?
+  role            String   @default("USER") // USER, EXPERT, COMPANY, ADMIN
+  status          String   @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED, PENDING
+  verified        Boolean  @default(false)
+  language        String   @default("en")
+  theme           String   @default("system")
+  followerCount   Int      @default(0)
+  followingCount  Int      @default(0)
+  postCount       Int      @default(0)
+  profileViewCount Int     @default(0)
+  walletBalance   Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  posts           Post[]
+  comments        Comment[]
+  likes           Like[]
+  saves           Save[]
+  skills          Skill[]
+  followers       Follow[] @relation("following")
+  following       Follow[] @relation("follower")
+  jobs            Job[]
+  applications    Application[]
+  notifications   Notification[]
+  transactions    Transaction[]
+  expertProfile   Expert?
+  sentMessages    Message[]
+  enrollments     Enrollment[]
+  eventRegistrations EventRegistration[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model Skill {
+  id        String @id @default(cuid())
+  userId    String
+  name      String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+// ============ POSTS & FEED ============
+
+model Post {
+  id            String   @id @default(cuid())
+  authorId      String
+  type          String   @default("ARTICLE") // NEWS, JOB, RESEARCH, INVESTMENT, ARTICLE, QUESTION, POLL, TENDER
+  category      String?
+  title         String
+  summary       String?
+  content       String?
+  imageUrl      String?
+  videoUrl      String?
+  tags          String   @default("[]") // JSON array
+  visibility    String   @default("PUBLIC")
+  likeCount     Int      @default(0)
+  commentCount  Int      @default(0)
+  shareCount    Int      @default(0)
+  viewCount     Int      @default(0)
+  saveCount     Int      @default(0)
+  isFeatured    Boolean  @default(false)
+  isBreaking    Boolean  @default(false)
+  publishedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  author        User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments      Comment[]
+  likes         Like[]
+  saves         Save[]
+  job           Job?
+  poll          Poll?
+
+  @@index([authorId, publishedAt])
+  @@index([type, publishedAt])
+  @@index([category, publishedAt])
+}
+
+model Comment {
+  id          String   @id @default(cuid())
+  postId      String
+  authorId    String
+  parentId    String?
+  content     String
+  likeCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Save {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Poll {
+  id        String   @id @default(cuid())
+  postId    String   @unique
+  question  String
+  endsAt    DateTime
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  options   PollOption[]
+}
+
+model PollOption {
+  id        String   @id @default(cuid())
+  pollId    String
+  text      String
+  voteCount Int      @default(0)
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+}
+
+// ============ JOBS ============
+
+model Job {
+  id              String   @id @default(cuid())
+  postId          String   @unique
+  title           String
+  description     String
+  requirements    String   @default("[]")
+  skills          String   @default("[]")
+  salaryMin       Float?
+  salaryMax       Float?
+  currency        String   @default("USD")
+  location        String
+  isRemote        Boolean  @default(false)
+  type            String   @default("FULL_TIME")
+  experienceYears Int      @default(0)
+  status          String   @default("OPEN")
+  applicantCount  Int      @default(0)
+  deadline        DateTime?
+  postedById      String?
+  createdAt       DateTime @default(now())
+  post            Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postedBy        User?    @relation(fields: [postedById], references: [id])
+  applications    Application[]
+
+  @@index([status, createdAt])
+}
+
+model Application {
+  id          String   @id @default(cuid())
+  jobId       String
+  userId      String
+  coverLetter String?
+  resumeUrl   String?
+  status      String   @default("PENDING")
+  appliedAt   DateTime @default(now())
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, userId])
+  @@index([userId])
+}
+
+// ============ EXPERTS ============
+
+model Expert {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  specialty       String
+  yearsExperience Int
+  hourlyRate      Float
+  rating          Float    @default(0)
+  reviewCount     Int      @default(0)
+  consultationCount Int    @default(0)
+  isAvailable     Boolean  @default(true)
+  bio             String?
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============ MESSAGES ============
+
+model Conversation {
+  id          String   @id @default(cuid())
+  type        String   @default("DIRECT")
+  name        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  participants ConversationParticipant[]
+  messages    Message[]
+}
+
+model ConversationParticipant {
+  id              String   @id @default(cuid())
+  conversationId  String
+  userId          String
+  lastReadAt      DateTime?
+  joinedAt        DateTime @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id              String   @id @default(cuid())
+  conversationId  String
+  senderId        String
+  type            String   @default("TEXT")
+  content         String?
+  mediaUrl        String?
+  createdAt       DateTime @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender          User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+// ============ NOTIFICATIONS ============
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String   // JOB_MATCH, COMMENT, LIKE, MENTION, MESSAGE, SYSTEM
+  title       String
+  body        String
+  data        String   @default("{}") // JSON
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+// ============ ECONOMIC DATA ============
+
+model Currency {
+  id        String   @id @default(cuid())
+  pair      String   @unique
+  base      String
+  quote     String
+  rate      Float
+  change24h Float    @default(0)
+  updatedAt DateTime @default(now())
+}
+
+model Commodity {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  type      String   // GOLD, OIL, SILVER, GAS
+  price     Float
+  unit      String
+  change24h Float    @default(0)
+  updatedAt DateTime @default(now())
+}
+
+model EconomicEvent {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  country     String   @default("IQ")
+  impact      String   @default("MEDIUM")
+  eventDate   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([eventDate])
+}
+
+// ============ WALLET ============
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String   // DEPOSIT, WITHDRAWAL, CONSULTATION, COURSE, SUBSCRIPTION
+  amount      Float
+  status      String   @default("PENDING")
+  description String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ============ TRAINING ============
+
+model Course {
+  id            String   @id @default(cuid())
+  title         String
+  description   String
+  instructorId  String
+  instructorName String
+  price         Float    @default(0)
+  durationHours Int
+  lessonCount   Int      @default(0)
+  rating        Float    @default(0)
+  studentCount  Int      @default(0)
+  level         String   @default("BEGINNER")
+  imageUrl      String?
+  createdAt     DateTime @default(now())
+  enrollments   Enrollment[]
+}
+
+model Enrollment {
+  id          String   @id @default(cuid())
+  courseId     String
+  userId      String
+  status      String   @default("NOT_STARTED")
+  progress    Float    @default(0)
+  startedAt   DateTime @default(now())
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, userId])
+}
+
+// ============ EVENTS ============
+
+model Event {
+  id            String   @id @default(cuid())
+  title         String
+  description   String
+  type          String   @default("CONFERENCE")
+  startDate     DateTime
+  endDate       DateTime
+  location      String
+  isOnline      Boolean  @default(false)
+  coverImageUrl String?
+  attendeeCount Int      @default(0)
+  price         Float    @default(0)
+  createdAt     DateTime @default(now())
+  registrations EventRegistration[]
+}
+
+model EventRegistration {
+  id         String   @id @default(cuid())
+  eventId    String
+  userId     String
+  registeredAt DateTime @default(now())
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+}
